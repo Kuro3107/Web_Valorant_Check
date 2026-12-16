@@ -1,6 +1,7 @@
+import { validWishlist, embeds, loadCatalog, demo } from "../../catalog";
 import { group, notify } from "../../group";
 import postgres from "postgres";
-import { skins, offers, matches } from "../../shop";
+import { offers, matches } from "../../shop";
 const { DATABASE_URL, DISCORD_WEBHOOK_URL, CRON_SECRET, OWNER_KEY } =
   process.env;
 const db = DATABASE_URL
@@ -14,12 +15,7 @@ export async function PUT(req: Request) {
   if (req.headers.get("authorization") !== "Bearer " + OWNER_KEY)
     return reply(403);
   const list = await req.json().catch(() => null);
-  if (
-    !Array.isArray(list) ||
-    list.length > skins.length ||
-    !list.every((s) => skins.includes(s))
-  )
-    return reply(400);
+  if (!validWishlist(list)) return reply(400);
   await db`insert into valo_alerts(id, wishlist) values(1,${list}) on conflict(id) do update set wishlist=excluded.wishlist`;
   return reply(204);
 }
@@ -38,6 +34,7 @@ export async function GET(req: Request) {
     )
   )
     return reply(503);
+  const catalog = await loadCatalog().catch(() => demo);
   return db.begin(async (sql) => {
     const [row] = await sql`select * from valo_alerts where id=1 for update`;
     const now = Date.now(),
@@ -52,6 +49,7 @@ export async function GET(req: Request) {
       body: JSON.stringify({
         content:
           "[VALOSTORE • DEMO] Skin yêu thích hôm nay — " + items.join(", "),
+        embeds: embeds(now, items, catalog),
         allowed_mentions: { parse: [] },
       }),
       signal: AbortSignal.timeout(8000),

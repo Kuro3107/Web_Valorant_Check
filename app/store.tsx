@@ -14,6 +14,13 @@ import {
 import { Button } from "../components/ui/button";
 import { offers, price, skins, matches } from "./shop";
 
+import {
+  demo,
+  discounts,
+  loadCatalog,
+  validWishlist,
+  type Catalog,
+} from "./catalog";
 const tabs = ["Cửa hàng", "Night Market", "Wishlist"];
 const colors = ["#8974ff", "#ff597b", "#2bb9c9", "#e39745"];
 type Asset = { displayName: string; displayIcon: string; levels?: Asset[] };
@@ -144,6 +151,18 @@ export default function StorePage({
     [images, setImages] = useState<Record<string, string>>({}),
     [message, status] = useState(""),
     [query, search] = useState("");
+  const [catalog, setCatalog] = useState<Catalog>(demo),
+    [state, setState] = useState("loading"),
+    [weapon, setWeapon] = useState(""),
+    [tier, setTier] = useState(""),
+    [limit, more] = useState(24);
+  const names = Object.keys(catalog);
+  const filtered = names.filter(
+    (n) =>
+      (!tier || catalog[n].tier === tier) &&
+      (!weapon || catalog[n].weapon === weapon) &&
+      n.toLowerCase().includes(query.trim().toLowerCase()),
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     tick(Date.now());
@@ -151,27 +170,25 @@ export default function StorePage({
     try {
       if (!profile) {
         const saved = JSON.parse(localStorage.valolist || "[]");
-        if (Array.isArray(saved)) save(skins.filter((s) => saved.includes(s)));
+        if (validWishlist(saved)) save(saved);
       }
     } catch {}
-    for (const path of ["weapons/skins", "bundles"]) {
-      fetch("https://valorant-api.com/v1/" + path + "?language=en-US", {
-        signal: AbortSignal.timeout(15000),
+    loadCatalog()
+      .then((data) => {
+        setCatalog({ ...demo, ...data });
+        setState("ready");
       })
-        .then((r) => r.json())
-        .then(({ data }: { data: Asset[] }) => {
-          const entries = data
-            .filter(
-              (a) => skins.includes(a.displayName) || a.displayName === "Oni",
-            )
-            .map((a) => [
-              a.displayName,
-              a.displayIcon || a.levels?.[0]?.displayIcon,
-            ]);
-          setImages((old) => ({ ...old, ...Object.fromEntries(entries) }));
-        })
-        .catch(() => {});
-    }
+      .catch(() => setState("offline"));
+    fetch("https://valorant-api.com/v1/bundles?language=en-US", {
+      signal: AbortSignal.timeout(10000),
+    })
+      .then((r) => r.json())
+      .then(({ data }: { data: Asset[] }) => {
+        const oni = data.find((a) => a.displayName === "Oni");
+        if (oni?.displayIcon?.startsWith("https://media.valorant-api.com/"))
+          setImages({ Oni: oni.displayIcon });
+      })
+      .catch(() => {});
     return () => clearInterval(id);
   }, []);
   const { daily, night } = offers(time);
@@ -203,7 +220,7 @@ export default function StorePage({
       >
         {items.map((name, i) => {
           const liked = list.includes(name),
-            discount = market ? [32, 21, 44, 17, 28, 39][i] : 0;
+            discount = market ? discounts[i] : 0;
           return (
             <motion.article
               initial={{ y: 8 }}
@@ -211,7 +228,7 @@ export default function StorePage({
               key={name}
               style={
                 {
-                  "--tone": colors[skins.indexOf(name) % 4],
+                  "--tone": colors[Math.max(0, names.indexOf(name)) % 4],
                 } as React.CSSProperties
               }
             >
@@ -219,9 +236,7 @@ export default function StorePage({
                 <span className="tier">
                   {discount
                     ? "−" + discount + "%"
-                    : price(name) > 2000
-                      ? "EXCLUSIVE"
-                      : "PREMIUM"}
+                    : (catalog[name]?.tier || "Chưa rõ").toUpperCase()}
                 </span>
                 <button
                   aria-label={"Wishlist " + name}
@@ -237,10 +252,11 @@ export default function StorePage({
                 </button>
               </div>
               <div className="art">
-                {images[name] ? (
+                {catalog[name]?.icon ? (
                   <img
-                    alt=""
-                    src={images[name]}
+                    loading="lazy"
+                    alt={name}
+                    src={catalog[name]?.icon}
                     onError={(e) => {
                       e.currentTarget.hidden = true;
                     }}
@@ -250,11 +266,19 @@ export default function StorePage({
                 )}
               </div>
               <h3>{name}</h3>
-              <div className="flex gap-2 items-center text-sm">
-                <Diamond size={14} />{" "}
-                {Math.round(price(name) * (1 - discount / 100))} VP{" "}
-                {market && <s className="text-gray-400">{price(name)}</s>}
-              </div>
+              {!skins.includes(name) ? (
+                <span className="text-sm text-slate-300">
+                  {catalog[name]?.weapon || "Đã lưu"} · Chưa có giá
+                </span>
+              ) : (
+                <>
+                  <div className="flex gap-2 items-center text-sm">
+                    <Diamond size={14} />{" "}
+                    {Math.round(price(name) * (1 - discount / 100))} VP{" "}
+                    {market && <s className="text-gray-400">{price(name)}</s>}
+                  </div>
+                </>
+              )}
             </motion.article>
           );
         })}
@@ -348,18 +372,83 @@ export default function StorePage({
         {tab === 2 && (
           <>
             <div className="flex flex-wrap items-center justify-between my-6 gap-4">
-              <h2>Danh mục demo</h2>
+              <h2>Danh mục skin · {filtered.length}</h2>
               <input
                 aria-label="Tìm skin"
                 placeholder="Tìm skin…"
                 value={query}
-                onChange={(e) => search(e.target.value)}
+                onChange={(e) => {
+                  search(e.target.value);
+                  more(24);
+                }}
               />
             </div>
-            {cards(
-              skins.filter((s) =>
-                s.toLowerCase().includes(query.toLowerCase()),
-              ),
+            <div className="flex flex-wrap gap-3 mb-5">
+              <select
+                className="bg-slate-800 rounded p-3"
+                aria-label="Loại vũ khí"
+                value={weapon}
+                onChange={(e) => {
+                  setWeapon(e.target.value);
+                  more(24);
+                }}
+              >
+                <option value="">Tất cả vũ khí</option>
+                {Array.from(
+                  new Set(Object.values(catalog).map((s) => s.weapon)),
+                )
+                  .sort()
+                  .map((w) => (
+                    <option key={w}>{w}</option>
+                  ))}
+              </select>
+              <select
+                className="bg-slate-800 rounded p-3"
+                aria-label="Độ hiếm"
+                value={tier}
+                onChange={(e) => {
+                  setTier(e.target.value);
+                  more(24);
+                }}
+              >
+                <option value="">Tất cả độ hiếm</option>
+                {[
+                  "Select",
+                  "Deluxe",
+                  "Premium",
+                  "Exclusive",
+                  "Ultra",
+                  "Khác",
+                ].map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+              <button
+                onClick={() => {
+                  setTier("");
+                  setWeapon("");
+                  search("");
+                  more(24);
+                }}
+              >
+                Xóa bộ lọc
+              </button>
+            </div>
+            <p className="mb-4 text-slate-300 text-sm" role="status">
+              {state === "loading"
+                ? "Đang tải Valorant-API…"
+                : state === "offline"
+                  ? "Không tải được danh mục. Đang hiển thị 19 skin mẫu."
+                  : "Chỉ 19 skin mẫu có thể xuất hiện trong shop và thông báo demo."}
+            </p>
+            {!filtered.length && <p>Không tìm thấy skin phù hợp.</p>}
+            {cards(filtered.slice(0, limit))}
+            {filtered.length > limit && (
+              <div className="mt-5">
+                <Button variant="outline" onClick={() => more(limit + 24)}>
+                  Xem thêm · còn {filtered.length - limit}
+                </Button>
+              </div>
             )}
           </>
         )}
