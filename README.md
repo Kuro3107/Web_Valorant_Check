@@ -29,3 +29,18 @@ Mặc định chạy bản cá nhân ở trên. Chế độ nhóm thay webhook c
 
 Kiểm thử tích hợp bằng PostgreSQL cục bộ dùng riêng cho test. Đặt TEST_DATABASE_URL rồi chạy node tests/group.cjs. Discord được giả lập.
 ## VALOSTORE - Group Mode v2.0
+
+## Dữ liệu Valocheck cho nhóm
+
+Phần mô tả dữ liệu mẫu ở trên áp dụng khi chưa cấu hình nguồn. Với GROUP_MODE=true, thêm VALOCHECK_SOURCES ở Vercel Production rồi Redeploy. Giá trị là một mảng JSON, mỗi hồ sơ một phần tử. Dùng ID dạng chuỗi và thay toàn bộ giá trị ví dụ.
+
+```json
+[{"user":"DISCORD_USER_ID","label":"Kuro#3107","channel":"CHANNEL_ID","webhook":"WEBHOOK_ID","account":"Kuro#3107"}]
+```
+
+- user là ID người dùng Discord, label phải trùng tên hồ sơ trên web. account phải trùng phần sau dấu gạch ngang trong tiêu đề Daily Shop của Valocheck.
+- Cấu hình Valocheck gửi thông báo vào kênh riêng của người dùng đã đồng ý. channel là ID kênh trong máy chủ đã cấu hình. webhook là dãy số sau /webhooks/ và trước dấu / tiếp theo trong URL webhook nguồn. Không nhập URL hoặc token ở trường này. Nên dùng webhook riêng cho từng tài khoản.
+- Cho bot VALOSTORE quyền Xem kênh và Đọc lịch sử tin nhắn. Trong Discord Developer Portal → Bot, bật Message Content Intent. Bot đọc 100 tin gần nhất khi mở hồ sơ hoặc khi cron chạy. Nếu tin đến sau lần cron chạy, thông báo ngày đó có thể bị bỏ lỡ.
+- Để dùng bản chia sẻ, thêm trường daily, night hoặc bundle vào phần tử tương ứng, ví dụ `"bundle":"https://valocheck.vercel.app/s/EXAMPLE1"`. Đặt VALOCHECK_API_ORIGIN bằng địa chỉ HTTPS của backend được phép sử dụng, không có dấu / cuối, hỗ trợ GET /api/share/s/{id} trả JSON. Trang giao diện Valocheck không đủ cho bước này. Có thể bỏ channel, webhook và account nếu chỉ dùng bản chia sẻ. Link tĩnh cần thay khi shop đổi, không có giá và chỉ dùng khi chưa có dữ liệu từ Discord. Featured Bundle cần link riêng.
+- Daily Shop tính từ 07 giờ Việt Nam. Night Market và bundle có thể hiển thị bản ghi trong 30 ngày, không đảm bảo còn bán. Cron chỉ xét ưu đãi Daily và Night Market trong ngày. Khi đã cấu hình nguồn, hồ sơ thiếu dữ liệu sẽ không dùng skin mẫu.
+- Kiểm tra bằng cách đăng nhập Discord, mở đúng hồ sơ và so sánh tên, giá với tin gốc. Không nhập mật khẩu, cookie hoặc token Riot.

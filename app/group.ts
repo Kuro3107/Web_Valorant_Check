@@ -1,3 +1,5 @@
+import type { Profile } from "./store";
+import { loadShop, shopMessage } from "./valocheck";
 import { loadCatalog, demo, embeds } from "./catalog";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
@@ -123,6 +125,8 @@ export async function viewer() {
     return null;
   return (await member(id)) ? id : null;
 }
+export const profileShop = (id: string, label: string, now = Date.now()) =>
+  loadShop(id, label, guild, discord, now);
 export async function notify(now = Date.now()) {
   if (!ready || !sql) return new Response(null, { status: 503 });
   const { day, daily } = offers(now);
@@ -134,9 +138,20 @@ export async function notify(now = Date.now()) {
   for (const { member_id: id } of users) {
     try {
       if (!(await member(id))) continue;
+      const sources = new Map<
+        string,
+        Awaited<ReturnType<typeof profileShop>>
+      >();
+      if (process.env.VALOCHECK_SOURCES) {
+        const profiles =
+          await sql`select label from valo_profiles where guild=${guild} and member_id=${id} and (daily or alerts) and sent_day is distinct from ${day}`;
+        for (const p of profiles)
+          sources.set(p.label, await profileShop(id, p.label, now));
+      }
       await sql.begin(async (tx) => {
-        const rows =
-          await tx`select * from valo_profiles where guild=${guild} and member_id=${id} and (daily or alerts) and sent_day is distinct from ${day} order by label for update`;
+        const rows = await tx<
+          Profile[]
+        >`select * from valo_profiles where guild=${guild} and member_id=${id} and (daily or alerts) and sent_day is distinct from ${day} order by label for update`;
         let channel: { id: string } | undefined;
         for (const row of rows) {
           const hits = matches(now, row.wishlist);
@@ -144,20 +159,28 @@ export async function notify(now = Date.now()) {
             row.daily && "Daily Shop — " + daily.join(", "),
             row.alerts && hits.length > 0 && "Wishlist — " + hits.join(", "),
           ].filter(Boolean);
-          if (!lines.length) continue;
+          const imported = process.env.VALOCHECK_SOURCES
+            ? shopMessage(sources.get(row.label) ?? {}, row, catalog, now)
+            : undefined;
+          if (imported === null || (!imported && !lines.length)) continue;
           try {
             channel ??= await discord("/users/@me/channels", {
               recipient_id: id,
             });
-            await discord("/channels/" + channel!.id + "/messages", {
-              content: ["[VALOSTORE • DEMO] " + row.label, ...lines].join("\n"),
-              embeds: embeds(
-                now,
-                [...(row.daily ? daily : []), ...(row.alerts ? hits : [])],
-                catalog,
-              ),
-              allowed_mentions: { parse: [] },
-            });
+            await discord(
+              "/channels/" + channel!.id + "/messages",
+              imported ?? {
+                content: ["[VALOSTORE • DEMO] " + row.label, ...lines].join(
+                  "\n",
+                ),
+                embeds: embeds(
+                  now,
+                  [...(row.daily ? daily : []), ...(row.alerts ? hits : [])],
+                  catalog,
+                ),
+                allowed_mentions: { parse: [] },
+              },
+            );
           } catch {
             failed++;
             continue;

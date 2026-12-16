@@ -87,6 +87,7 @@ async function post(action, data) {
   ).status;
 }
 async function run() {
+  delete process.env.VALOCHECK_SOURCES;
   await sql.unsafe(fs.readFileSync("schema.sql", "utf8"));
   const { embeds, demo } = require("../app/catalog.ts");
   assert(
@@ -151,6 +152,91 @@ async function run() {
   assert.equal(await post("remove", { label: "one" }), 403);
   await notify(now + 86400000);
   assert.equal(messages.filter(([path]) => path.includes(b)).length, 1);
+  const { parseMessages, loadShop } = require("../app/valocheck.ts");
+  const source = {
+    user: a,
+    label: "one",
+    channel: "123456789123456789",
+    webhook: "222333444555666777",
+    account: "Test",
+    bundle: "https://valocheck.vercel.app/s/test-link",
+  };
+  const msg = (title, description) => ({
+    webhook_id: source.webhook,
+    channel_id: source.channel,
+    timestamp: new Date(now).toISOString(),
+    embeds: [{ title: title + " - Test", description }],
+  });
+  const daily = msg(
+    "🎮 Daily Shop",
+    "Region: AP\n4 skins available today\n\n**1. Prime Vandal** (Premium) — 1775 VP\n**2. Reaver Sheriff** — 1775 VP\n**3. Extra Vandal** — 2111 VP\n**4. Unknown** — N/A",
+  );
+  const night = msg(
+    "🌙 Night Market",
+    "Region: AP\n1 discounted skins\n\n**1. Oni Phantom**\n~~1775 VP~~ → **1420 VP** (-20%)",
+  );
+  assert.deepEqual(
+    parseMessages([{ ...daily, webhook_id: b }], source, now),
+    {},
+  );
+  assert.deepEqual(parseMessages([daily], source, now + 86400000), {});
+  assert.deepEqual(
+    parseMessages([daily], { ...source, account: "Other" }, now),
+    {},
+  );
+  process.env.VALOCHECK_SOURCES = JSON.stringify([source]);
+  process.env.VALOCHECK_API_ORIGIN = "https://data.example.test";
+  const previous = global.fetch,
+    dms = [];
+  global.fetch = async (path, opts) => {
+    if (path.endsWith("/channels/" + source.channel))
+      return Response.json({ guild_id: guild });
+    if (path.endsWith("/messages?limit=100"))
+      return Response.json([night, daily]);
+    if (path === "https://data.example.test/api/share/s/test-link")
+      return Response.json({
+        shortId: "test-link",
+        variant: "bundle",
+        title: "Example",
+        createdAt: new Date(now),
+        itemCount: 1,
+        itemNames: ["Extra Vandal"],
+      });
+    if (path.endsWith("/messages")) {
+      dms.push(JSON.parse(opts.body));
+      return Response.json({});
+    }
+    return previous(path, opts);
+  };
+  assert(
+    !(
+      await loadShop(b, "one", guild, () => {
+        throw Error();
+      })
+    ).daily,
+  );
+  user = a;
+  session = await exchange("mock");
+  const res = await POST(
+    new Request(origin, {
+      method: "POST",
+      headers: { origin },
+      body: JSON.stringify({ label: "one", user: b }),
+    }),
+    { params: { action: "shop" } },
+  );
+  const imported = await res.json();
+  assert.equal(imported.daily.items[2].vp, 2111);
+  assert.equal(imported.night.items[0].discount, 20);
+  assert.equal(imported.bundle.title, "Example");
+  await sql`update valo_profiles set sent_day=null where guild=${guild}`;
+  await notify(now);
+  await notify(now);
+  assert.equal(dms.length, 1);
+  assert.equal(dms[0].embeds.length, 4);
+  assert(dms[0].embeds[2].description.includes("2111 VP"));
+  assert(!JSON.stringify(dms).includes("DEMO"));
+  console.log("Valocheck integration passed");
   console.log(
     "Group isolation, membership, notification preferences and deduplication passed",
   );

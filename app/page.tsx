@@ -35,5 +35,10 @@ export default async function Page({
   const rows = await sql!<
     Profile[]
   >`select label,wishlist,daily,alerts from valo_profiles where guild=${guild} and member_id=${id} order by label`;
-  return <Profiles initial={Array.from(rows)} />;
+  return (
+    <Profiles
+      connected={!!process.env.VALOCHECK_SOURCES}
+      initial={Array.from(rows)}
+    />
+  );
 }

@@ -1,6 +1,7 @@
 import { validWishlist } from "../../../catalog";
 import { NextRequest, NextResponse } from "next/server";
 import {
+  profileShop,
   flags,
   login,
   exchange,
@@ -66,6 +67,14 @@ export async function POST(req: NextRequest, ctx: Context) {
     /[\x00-\x1f]/.test(label)
   )
     return reply(400);
+  if (action === "shop") {
+    const rows =
+      await sql`select 1 from valo_profiles where guild=${guild} and member_id=${id} and label=${label}`;
+    if (!rows.length) return reply(404);
+    return Response.json((await profileShop(id, label)) ?? null, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
   if (action === "add") {
     const rows =
       await sql`insert into valo_profiles(guild,member_id,label) values(${guild},${id},${label}) on conflict do nothing returning label`;

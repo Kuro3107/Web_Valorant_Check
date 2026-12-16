@@ -1,4 +1,5 @@
 "use client";
+import type { Shop } from "./valocheck";
 import { useEffect, useState, useRef } from "react";
 import { motion } from "framer-motion";
 import {
@@ -45,7 +46,13 @@ async function post(action: string, data: Profile) {
           : "Không thể lưu. Hãy tải lại trang.",
     );
 }
-export function Profiles({ initial }: { initial: Profile[] }) {
+export function Profiles({
+  initial,
+  connected,
+}: {
+  initial: Profile[];
+  connected: boolean;
+}) {
   const [rows, set] = useState(initial),
     [label, choose] = useState(initial[0]?.label || ""),
     [error, warn] = useState(""),
@@ -55,7 +62,7 @@ export function Profiles({ initial }: { initial: Profile[] }) {
   async function change(add: boolean) {
     if (dirty && !confirm("Bỏ thay đổi chưa lưu?")) return;
     const name = add
-      ? prompt("Tên hồ sơ demo, ví dụ Kuro#3107 (không nhập mật khẩu)")?.trim()
+      ? prompt("Tên hồ sơ, ví dụ Kuro#3107 (không nhập mật khẩu)")?.trim()
       : label;
     if (!name || (!add && !confirm("Xóa hồ sơ và wishlist " + name + "?")))
       return;
@@ -81,7 +88,7 @@ export function Profiles({ initial }: { initial: Profile[] }) {
           {current && (
             <select
               className="bg-slate-800 rounded p-2 max-w-52"
-              aria-label="Hồ sơ demo"
+              aria-label="Hồ sơ"
               value={label}
               onChange={(e) => {
                 if (!dirty || confirm("Bỏ thay đổi chưa lưu?")) {
@@ -96,7 +103,7 @@ export function Profiles({ initial }: { initial: Profile[] }) {
             </select>
           )}
           <Button variant="outline" onClick={() => change(true)}>
-            + Hồ sơ demo
+            + Hồ sơ
           </Button>
           {current && <button onClick={() => change(false)}>Xóa hồ sơ</button>}
         </fieldset>
@@ -109,6 +116,7 @@ export function Profiles({ initial }: { initial: Profile[] }) {
         <StorePage
           key={label}
           profile={current}
+          connected={connected}
           mark={mark}
           update={(r) =>
             set((old) => old.map((item) => (item.label === r.label ? r : item)))
@@ -119,8 +127,8 @@ export function Profiles({ initial }: { initial: Profile[] }) {
           <section>
             <h2>Tạo hồ sơ đầu tiên</h2>
             <p>
-              Nhấn + Hồ sơ demo để đặt tên. Mỗi hồ sơ lưu wishlist và cài đặt
-              riêng. Chưa kết nối Riot.
+              Nhấn + Hồ sơ để đặt tên. Mỗi hồ sơ lưu wishlist và cài đặt riêng.
+              Chưa kết nối Riot.
             </p>
           </section>
         </main>
@@ -129,10 +137,12 @@ export function Profiles({ initial }: { initial: Profile[] }) {
   );
 }
 export default function StorePage({
+  connected,
   profile,
   update,
   mark,
 }: {
+  connected?: boolean;
   profile?: Profile;
   update?: (r: Profile) => void;
   mark?: (dirty: boolean) => void;
@@ -191,7 +201,46 @@ export default function StorePage({
       .catch(() => {});
     return () => clearInterval(id);
   }, []);
-  const { daily, night } = offers(time);
+  const [shop, receive] = useState<Shop>();
+  const label = profile?.label;
+  const day = Math.floor(time / 86400000);
+  useEffect(() => {
+    if (!connected || !label || !day) return;
+    const controller = new AbortController();
+    receive(undefined);
+    fetch("/api/discord/shop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label }),
+      signal: controller.signal,
+    })
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) receive(data ?? {});
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          receive({ warning: "Không thể tải shop. Hãy tải lại trang." });
+      });
+    return () => controller.abort();
+  }, [connected, label, day]);
+  const dailyPanel =
+    shop?.daily && Math.floor(shop.daily.at / 86400000) === day
+      ? shop.daily
+      : undefined;
+  const daily = connected
+    ? (dailyPanel?.items.map((x) => x.name) ?? [])
+    : offers(time).daily;
+  const night = connected
+    ? (shop?.night?.items.map((x) => x.name) ?? [])
+    : offers(time).night;
+  const bundle = shop?.bundle;
+  const date = (at: number) =>
+    new Date(at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+
   const shown = tab === 0 ? daily : tab === 1 ? night : list;
   function toggle(name: string) {
     const next = list.includes(name)
@@ -219,8 +268,20 @@ export default function StorePage({
         }
       >
         {items.map((name, i) => {
+          const offer = connected
+            ? (market
+                ? shop?.night
+                : tab === 3
+                  ? bundle
+                  : dailyPanel
+              )?.items.find((o) => o.name === name)
+            : undefined;
           const liked = list.includes(name),
-            discount = market ? discounts[i] : 0;
+            discount = connected
+              ? (offer?.discount ?? 0)
+              : market
+                ? discounts[i]
+                : 0;
           return (
             <motion.article
               initial={{ y: 8 }}
@@ -266,7 +327,12 @@ export default function StorePage({
                 )}
               </div>
               <h3>{name}</h3>
-              {!skins.includes(name) ? (
+              {connected ? (
+                <div className="text-sm flex gap-2">
+                  {offer?.vp ? offer.vp + " VP" : "Chưa có giá"}{" "}
+                  {offer?.base && <s>{offer.base} VP</s>}
+                </div>
+              ) : !skins.includes(name) ? (
                 <span className="text-sm text-slate-300">
                   {catalog[name]?.weapon || "Đã lưu"} · Chưa có giá
                 </span>
@@ -317,10 +383,39 @@ export default function StorePage({
       </header>
       <main>
         <p className="text-sm mb-5 text-slate-300">
-          <b className="text-rose-400">DEMO</b>　Ưu đãi và giá mô phỏng · Không
-          liên kết tài khoản Riot
+          {connected ? (
+            <>
+              <b className="text-rose-400">VALOCHECK</b> ·{" "}
+              {!shop
+                ? "Đang đọc shop…"
+                : shop.warning || "Dữ liệu đã chia sẻ · Tải lại để cập nhật"}
+            </>
+          ) : (
+            <>
+              <b className="text-rose-400">DEMO</b>　Ưu đãi và giá mô phỏng ·
+              Không liên kết tài khoản Riot
+            </>
+          )}
         </p>
-        {tab === 0 && (
+        {tab === 0 && connected && bundle && (
+          <section>
+            <small>FEATURED BUNDLE · {date(bundle.at)}</small>
+            <h2 className="my-4">{bundle.title || "Bundle được chia sẻ"}</h2>
+            <Button onClick={() => setTab(3)}>
+              Xem {bundle.items.length} vật phẩm <ChevronRight size={16} />
+            </Button>
+          </section>
+        )}
+        {tab === 0 && connected && shop && !bundle && (
+          <p>Featured Bundle · Chưa có bản chia sẻ.</p>
+        )}
+        {tab === 1 && shop?.night && (
+          <p>
+            Night Market ghi nhận lúc {date(shop.night.at)} · Chưa xác định ngày
+            kết thúc.
+          </p>
+        )}
+        {tab === 0 && !connected && (
           <section
             style={
               images.Oni
@@ -347,12 +442,21 @@ export default function StorePage({
         )}
         <div className="flex flex-wrap justify-between gap-3 items-center my-6">
           <h2>
-            {["Daily Shop", "Night Market", "Wishlist", "Oni · 7.100 VP"][tab]}
+            {
+              [
+                "Daily Shop",
+                "Night Market",
+                "Wishlist",
+                connected
+                  ? bundle?.title || "Featured Bundle"
+                  : "Oni · 7.100 VP",
+              ][tab]
+            }
           </h2>
-          {tab === 0 && (
+          {tab === 0 && (!connected || dailyPanel) && (
             <span className="flex items-center gap-2 font-mono text-sm text-rose-300">
               <Clock3 size={16} />
-              Làm mới sau{" "}
+              {connected ? "Đổi ngày sau " : "Làm mới sau "}
               {time
                 ? new Date(86400000 - (time % 86400000))
                     .toISOString()
@@ -361,12 +465,23 @@ export default function StorePage({
             </span>
           )}
         </div>
+        {connected && shop && tab < 2 && !shown.length && (
+          <p>
+            {tab === 0
+              ? "Chưa có Daily Shop hôm nay."
+              : "Chưa có dữ liệu Night Market."}
+          </p>
+        )}
         {tab === 2 && !list.length && (
           <p>Nhấn ♡ trên thẻ skin để thêm vào danh sách.</p>
         )}
         {time > 0 &&
           cards(
-            tab === 3 ? skins.filter((s) => s.startsWith("Oni ")) : shown,
+            tab === 3 && connected
+              ? (bundle?.items.map((i) => i.name) ?? [])
+              : tab === 3
+                ? skins.filter((s) => s.startsWith("Oni "))
+                : shown,
             tab === 1,
           )}
         {tab === 2 && (
@@ -439,7 +554,9 @@ export default function StorePage({
                 ? "Đang tải Valorant-API…"
                 : state === "offline"
                   ? "Không tải được danh mục. Đang hiển thị 19 skin mẫu."
-                  : "Chỉ 19 skin mẫu có thể xuất hiện trong shop và thông báo demo."}
+                  : connected
+                    ? "Đối chiếu theo tên skin trong bản chia sẻ."
+                    : "Chỉ 19 skin mẫu có thể xuất hiện trong shop và thông báo demo."}
             </p>
             {!filtered.length && <p>Không tìm thấy skin phù hợp.</p>}
             {cards(filtered.slice(0, limit))}
@@ -493,8 +610,11 @@ export default function StorePage({
               Báo khi trùng wishlist
             </label>
             <span>
-              Shop demo chung · Lịch 07:05 giờ Việt Nam. Cho phép nhận tin nhắn
-              riêng từ bot trong server.
+              {connected
+                ? "Chỉ báo ưu đãi đã nhận trong ngày."
+                : "Shop demo chung."}{" "}
+              Lịch 07:05 giờ Việt Nam. Cho phép nhận tin nhắn riêng từ bot trong
+              server.
             </span>
             <Button
               onClick={async () => {
