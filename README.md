@@ -28,3 +28,4 @@ Mặc định chạy bản cá nhân ở trên. Chế độ nhóm thay webhook c
 5. Rời server ngăn lưu và gửi mới nhưng không xóa dữ liệu đã lưu. Xóa hồ sơ trước khi rời nếu muốn. Đặt GROUP_MODE=false và redeploy để quay lại bản cá nhân, giữ nguyên các biến cũ.
 
 Kiểm thử tích hợp bằng PostgreSQL cục bộ dùng riêng cho test. Đặt TEST_DATABASE_URL rồi chạy node tests/group.cjs. Discord được giả lập.
+## VALOSTORE - Group Mode v2.0
