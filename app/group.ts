@@ -1,3 +1,4 @@
+import { loadCatalog, demo, embeds } from "./catalog";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import postgres from "postgres";
@@ -127,6 +128,7 @@ export async function notify(now = Date.now()) {
   const { day, daily } = offers(now);
   const users =
     await sql`select distinct member_id from valo_profiles where guild=${guild} and (daily or alerts) and sent_day is distinct from ${day}`;
+  const catalog = users.length ? await loadCatalog().catch(() => demo) : demo;
   let failed = 0,
     sent = 0;
   for (const { member_id: id } of users) {
@@ -149,6 +151,11 @@ export async function notify(now = Date.now()) {
             });
             await discord("/channels/" + channel!.id + "/messages", {
               content: ["[VALOSTORE • DEMO] " + row.label, ...lines].join("\n"),
+              embeds: embeds(
+                now,
+                [...(row.daily ? daily : []), ...(row.alerts ? hits : [])],
+                catalog,
+              ),
               allowed_mentions: { parse: [] },
             });
           } catch {

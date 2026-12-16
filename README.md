@@ -2,7 +2,7 @@
 
 Bản demo cá nhân chạy trên Node 24. Chạy `npm ci`, sau đó `npm run dev`. Để kiểm tra production, chạy `npm run build` rồi `npm start`.
 
-Daily Shop đổi lúc 00:00 UTC. Giá, lịch ưu đãi và Night Market đều mô phỏng. Danh mục gồm 19 skin. Trình duyệt tải ảnh từ valorant-api.com và media.valorant-api.com, dùng hình minh họa khi thiếu dữ liệu. Wishlist lưu theo trình duyệt.
+Daily Shop đổi lúc 00:00 UTC. Giá, lịch ưu đãi và Night Market đều mô phỏng. Danh mục lấy từ Valorant-API theo tên tiếng Anh, có bộ lọc và 19 skin dự phòng. Chỉ các skin dự phòng tham gia vòng quay demo. Giá VP và phần trăm giảm trong tin nhắn đều là dữ liệu mẫu. Discord vẫn nhận nội dung chữ nếu không tải được ảnh. Trình duyệt tải ảnh từ valorant-api.com và media.valorant-api.com, dùng hình minh họa khi thiếu dữ liệu. Wishlist lưu theo trình duyệt.
 
 ## Discord cho một chủ web
 

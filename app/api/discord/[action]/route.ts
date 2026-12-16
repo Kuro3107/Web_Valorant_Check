@@ -1,3 +1,4 @@
+import { validWishlist } from "../../../catalog";
 import { NextRequest, NextResponse } from "next/server";
 import {
   flags,
@@ -9,7 +10,7 @@ import {
   guild,
   viewer,
 } from "../../../group";
-import { skins } from "../../../shop";
+
 type Context = { params: Promise<{ action: string }> };
 function reply(status: number) {
   return new Response(null, { status });
@@ -79,9 +80,7 @@ export async function POST(req: NextRequest, ctx: Context) {
   if (
     typeof daily !== "boolean" ||
     typeof alerts !== "boolean" ||
-    !Array.isArray(wishlist) ||
-    wishlist.length > skins.length ||
-    !wishlist.every((s) => skins.includes(s))
+    !validWishlist(wishlist)
   )
     return reply(400);
   const rows =

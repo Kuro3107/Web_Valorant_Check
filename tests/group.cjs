@@ -34,6 +34,20 @@ require.cache[require.resolve("next/headers")] = {
   exports: { cookies: async () => ({ get: () => ({ value: session }) }) },
 };
 global.fetch = async (path, opts) => {
+  if (path.includes("valorant-api.com/v1/weapons"))
+    return Response.json({
+      data: [
+        {
+          displayName: "Vandal",
+          skins: require("../app/shop.ts").skins.map((displayName) => ({
+            displayName,
+            levels: [
+              { displayIcon: "https://media.valorant-api.com/test.png" },
+            ],
+          })),
+        },
+      ],
+    });
   if (path.endsWith("/oauth2/token"))
     return Response.json({ access_token: "test" });
   if (path.endsWith("/users/@me")) return Response.json({ id: user });
@@ -45,6 +59,14 @@ global.fetch = async (path, opts) => {
   if (path.endsWith("/channels"))
     return Response.json({ id: JSON.parse(opts.body).recipient_id });
   assert(path.endsWith("/messages"));
+  const { embeds } = JSON.parse(opts.body);
+  assert(embeds.length > 0 && embeds.length <= 10);
+  assert(
+    embeds.every(
+      (e) =>
+        e.thumbnail.url.endsWith("test.png") && e.description.includes("VP"),
+    ),
+  );
   messages.push([path, JSON.parse(opts.body).content]);
   return Response.json({});
 };
@@ -66,6 +88,12 @@ async function post(action, data) {
 }
 async function run() {
   await sql.unsafe(fs.readFileSync("schema.sql", "utf8"));
+  const { embeds, demo } = require("../app/catalog.ts");
+  assert(
+    embeds(now, offers(now).night, demo).every(
+      (e) => e.description.includes("%") && !e.thumbnail,
+    ),
+  );
   session = await exchange("mock");
   assert.equal(await viewer(), a);
   assert.equal(await post("add", { label: "one" }), 204);
@@ -75,7 +103,7 @@ async function run() {
       label: "one",
       daily: true,
       alerts: false,
-      wishlist: [],
+      wishlist: ["Extra Vandal"],
     }),
     204,
   );
