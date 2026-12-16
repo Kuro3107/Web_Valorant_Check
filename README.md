@@ -16,3 +16,15 @@ Daily Shop đổi lúc 00:00 UTC. Giá, lịch ưu đãi và Night Market đều
 Đã đọc [xhvsh/valorant-shop tại 4fce7ea](https://github.com/xhvsh/valorant-shop/tree/4fce7ea). README và website/legal.html mô tả đăng nhập và rủi ro lưu phiên Riot. src/riot.js và src/shop.js đọc storefront cá nhân, xử lý dữ liệu thiếu và lưu cache bundle. src/parse.js chuẩn hóa Daily Shop, BonusStore và FeaturedBundle. app.js so khớp wishlist và tránh gửi lặp.
 
 Không có kết nối Riot trong dự án này. Cần xác nhận quyền truy cập và [chính sách Riot](https://developer.riotgames.com/docs/valorant) trước khi tích hợp dữ liệu cá nhân. Không nhập thông tin Riot vào demo.
+
+## Chế độ nhóm Discord
+
+Mặc định chạy bản cá nhân ở trên. Chế độ nhóm thay webhook chung bằng DM, không nhập dữ liệu cũ. Hồ sơ là tên tự đặt, chưa xác minh tài khoản Riot và dùng chung shop mô phỏng.
+
+1. Chạy lại schema.sql bằng tài khoản sở hữu bảng. Bảng valo_profiles có khóa gồm server, Discord ID và tên hồ sơ. Bật RLS và không cấp quyền trực tiếp cho trình duyệt.
+2. Tạo ứng dụng Discord, cài bot vào server bằng Guild Install với scope bot, không cấp Administrator. Đăng ký OAuth2 Redirects bằng APP_ORIGIN nối với /api/discord/callback. Đăng nhập chỉ yêu cầu identify. Bot kiểm tra từng thành viên bằng REST. Phiên có hiệu lực 24 giờ.
+3. Giữ DATABASE_URL và CRON_SECRET. Thêm APP_ORIGIN (HTTPS production không có dấu / cuối), DISCORD_GUILD_ID (Copy Server ID), DISCORD_CLIENT_ID (Application ID), DISCORD_CLIENT_SECRET, DISCORD_BOT_TOKEN, SESSION_SECRET (khóa ngẫu nhiên riêng từ 32 byte). Đặt GROUP_MODE=true trên Production rồi redeploy. Đăng nhập từ đúng tên miền APP_ORIGIN.
+4. Kiểm thử bằng thành viên và người ngoài server. Mỗi người tạo hồ sơ, chọn skin và mở Discord để lưu wishlist cùng hai lựa chọn DM. Mặc định tắt cả hai. Cho phép DM từ thành viên server. Chạy /api/alerts qua Vercel Cron và kiểm tra DM. Khi bật cả hai, kết quả gộp thành một DM mỗi hồ sơ mỗi ngày. Lịch gửi theo UTC, không gửi bù tự động nếu bot lỗi. Kiểm tra số failed trong kết quả cron.
+5. Rời server ngăn lưu và gửi mới nhưng không xóa dữ liệu đã lưu. Xóa hồ sơ trước khi rời nếu muốn. Đặt GROUP_MODE=false và redeploy để quay lại bản cá nhân, giữ nguyên các biến cũ.
+
+Kiểm thử tích hợp bằng PostgreSQL cục bộ dùng riêng cho test. Đặt TEST_DATABASE_URL rồi chạy node tests/group.cjs. Discord được giả lập.

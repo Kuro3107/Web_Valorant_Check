@@ -1,3 +1,4 @@
+import { group, notify } from "../../group";
 import postgres from "postgres";
 import { skins, offers, matches } from "../../shop";
 const { DATABASE_URL, DISCORD_WEBHOOK_URL, CRON_SECRET, OWNER_KEY } =
@@ -7,6 +8,7 @@ const db = DATABASE_URL
   : null;
 const reply = (status: number) => new Response(null, { status });
 export async function PUT(req: Request) {
+  if (group) return reply(403);
   if (!OWNER_KEY || !db || !CRON_SECRET || !DISCORD_WEBHOOK_URL)
     return reply(503);
   if (req.headers.get("authorization") !== "Bearer " + OWNER_KEY)
@@ -22,6 +24,11 @@ export async function PUT(req: Request) {
   return reply(204);
 }
 export async function GET(req: Request) {
+  if (group)
+    return CRON_SECRET &&
+      req.headers.get("authorization") === "Bearer " + CRON_SECRET
+      ? notify()
+      : reply(403);
   if (!CRON_SECRET || !db || !DISCORD_WEBHOOK_URL) return reply(503);
   if (req.headers.get("authorization") !== "Bearer " + CRON_SECRET)
     return reply(403);
